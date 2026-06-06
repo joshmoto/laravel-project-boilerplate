@@ -32,7 +32,7 @@
                     <h3 class="font-semibold text-zinc-900">Laravel</h3>
                 </div>
                 <p class="mt-3 text-xs text-zinc-500">Framework Engine</p>
-                <p class="mt-1 text-sm font-semibold text-zinc-800">Version 13.x (PHP 8.5)</p>
+                <p class="mt-1 text-sm font-semibold text-zinc-800">Version {{ $laravelVer }} (PHP v{{ $phpVer }})</p>
                 <div class="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600">
                     <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
                     Running Successfully
@@ -60,7 +60,7 @@
                     <h3 class="font-semibold text-zinc-900">Tailwind CSS</h3>
                 </div>
                 <p class="mt-3 text-xs text-zinc-500">Utility-first Styling</p>
-                <p class="mt-1 text-sm font-semibold text-zinc-800">Version 4.x</p>
+                <p class="mt-1 text-sm font-semibold text-zinc-800">Version {{ $tailwindVer }}</p>
                 <div class="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600">
                     <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
                     Vite Plugin Active
@@ -74,7 +74,7 @@
                     <h3 class="font-semibold text-zinc-900">Alpine.js</h3>
                 </div>
                 <p class="mt-3 text-xs text-zinc-500">Frontend Interactivity</p>
-                <p class="mt-1 text-sm font-semibold text-zinc-800">Version 3.x</p>
+                <p class="mt-1 text-sm font-semibold text-zinc-800">Version {{ $alpineVer }}</p>
                 <div class="mt-4 inline-flex items-center gap-1.5 text-xs font-medium text-emerald-600">
                     <span class="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
                     Loaded from bundle

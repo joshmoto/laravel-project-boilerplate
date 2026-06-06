@@ -48,5 +48,22 @@
             </div>
         </div>
     </footer>
+
+    @env(['local', 'development', 'dev'])
+        <!-- Tailwind Breakpoint Indicator -->
+        <div class="fixed bottom-4 left-4 z-50 rounded bg-zinc-950 px-2 py-1 text-[10px] font-mono text-zinc-300 shadow border border-zinc-800" title="Tailwind Breakpoint">
+            <span class="sm:hidden">xs</span>
+            <span class="hidden sm:inline md:hidden">sm</span>
+            <span class="hidden md:inline lg:hidden">md</span>
+            <span class="hidden lg:inline xl:hidden">lg</span>
+            <span class="hidden xl:inline 2xl:hidden">xl</span>
+            <span class="hidden 2xl:inline">2xl</span>
+        </div>
+
+        <!-- Database Query Counter -->
+        <div class="fixed bottom-4 right-4 z-50 rounded bg-zinc-950 px-2 py-1 text-[10px] font-mono text-zinc-300 shadow border border-zinc-800" title="Database Queries Executed">
+            Queries: {{ count(\Illuminate\Support\Facades\DB::getQueryLog()) }}
+        </div>
+    @endenv
 </body>
 </html>
