@@ -1,104 +1,240 @@
-# Antigravity Test Laravel Web Application
+# Laravel Starter Boilerplate
 
-A clean, modern Laravel 13 web application development environment configured with Filament 5, Tailwind CSS 4, Alpine.js 3, and MySQL 8.4 LTS, running locally via Laravel Sail.
-
-## Project Requirements
-
-To run this application locally, you need:
-- **macOS** (or compatible host OS)
-- **Docker Desktop** installed and running
-
-## Local Architecture Stack
-
-- **Backend:** PHP 8.5 (running in Sail CLI container)
-- **Framework:** Laravel 13.x
-- **Administration Area:** Filament 5.x
-- **Frontend Interactivity:** Alpine.js 3.x
-- **Frontend Styling:** Tailwind CSS 4.x (Vite Integration)
-- **Asset Compilation:** Vite 8.x
-- **Database:** MySQL 8.4 LTS
+An opinionated, minimal, and highly polished Laravel 13 starter template repository designed for fast local development using Docker Desktop and Laravel Sail.
 
 ---
 
-## Getting Started
+## 1. Overview
+This repository is a structured foundation for building robust, modern Laravel applications. It abstracts standard environment setup, asset compile flows, database configuration, and administrative interfaces into a single, cohesive boilerplate.
 
-### 1. Run Sail Environment
-Start the Docker containers in detached mode:
+---
+
+## 2. Included Stack
+- **Framework:** Laravel 13.x
+- **Admin Panel:** Filament 5.x (with profile editing page enabled)
+- **Frontend Interactivity:** Alpine.js 3.x
+- **Frontend Styling:** Tailwind CSS 4.x
+- **Asset Compilation:** Vite 8.x
+- **PHP Version:** PHP 8.5.x (in Sail container)
+- **Database:** MySQL 8.4 LTS
+- **Containers:** Laravel Sail
+
+---
+
+## 3. Requirements
+To use this template, your system must have:
+- **macOS** or a standard Unix-like environment
+- **Docker Desktop** installed and running
+
+---
+
+## 4. Creating a New Project with GitHub "Use This Template"
+To create a new repository from this boilerplate:
+1. Navigate to this repository on GitHub.
+2. Click the **Use this template** button (above the file list) and select **Create a new repository**.
+3. Choose the owner organization or account.
+4. Input your desired project repository name (this creates a fresh git repository without carrying over the template's commit history).
+5. Choose your repository visibility setting (Public/Private).
+6. Click **Create repository from template**.
+
+*Note: If you are the owner maintaining the template repository, make sure to mark it as a template by going to `GitHub Repository → Settings → General → Template repository`.*
+
+---
+
+## 5. Cloning the New Repository
+Clone your newly generated repository to your local machine (replace with your repository URI):
+```bash
+git clone git@github.com:your-username/your-new-project.git
+cd your-new-project
+```
+
+---
+
+## 6. Running the Guided Setup
+Initialize your project environment by running the guided setup command from your terminal:
+```bash
+./bin/setup
+```
+This script handles prerequisite validation, project port configuration, Composer dependency bootstrapping, database booting, migrations, initial admin seeding, and asset compilation.
+
+---
+
+## 7. Setup Questions and What They Control
+During `./bin/setup`, you will be prompted to configure:
+* **Application Name:** The user-facing name of your app (`APP_NAME`). *Default: `My Laravel Application`*
+* **Application Slug:** The slug identifier used for Docker container isolation (`COMPOSE_PROJECT_NAME`). *Default: derived from App Name*
+* **Database Name:** The local MySQL schema database name (`DB_DATABASE`). *Default: derived from Slug*
+* **Local Application Port:** The host port mapped to your Laravel container (`APP_PORT`). *Default: `80`*
+* **Local Vite Port:** The hot reloading development server port (`VITE_PORT`). *Default: `5173`*
+* **Administrator Name/Email/Password:** Account credentials seeded into your database to log in to Filament. *Default: `Local Administrator`, `admin@example.test`, `password`*
+
+---
+
+## 8. Starting the Application
+The setup script automatically boots your local environment. To start it again in the future:
 ```bash
 ./vendor/bin/sail up -d
 ```
 
-### 2. Prepare Database & Seed
-Run database migrations and seed the local development administrator account:
-```bash
-./vendor/bin/sail artisan migrate --seed
-```
+---
 
-### 3. Build & Run Frontend Assets
-For local asset hot reloading (Development Server):
+## 9. Frontend and Admin URLs
+Once Sail is running, access the local sites in your browser:
+- **Public Homepage:** [http://localhost](http://localhost) (or `http://localhost:PORT` if a custom port was selected)
+- **Filament Admin Dashboard:** [http://localhost/admin](http://localhost/admin) (or `http://localhost:PORT/admin`)
+
+---
+
+## 10. Starting Vite for Development
+For live template asset compilation and Hot Module Replacement (HMR) styling hot reloads, start the Vite development server:
 ```bash
 ./vendor/bin/sail npm run dev
 ```
 
-To compile assets for production:
+---
+
+## 11. Project Customization Checklist
+After setup completes, review the following steps to configure your app fully:
+- Check out the detailed [docs/NEW-PROJECT-CHECKLIST.md](docs/NEW-PROJECT-CHECKLIST.md) file.
+- Update `composer.json` metadata description and repository authors.
+- Replace the homepage text in `resources/views/home.blade.php`.
+- Check locale and timezone variables inside `config/app.php`.
+
+---
+
+## 12. Application Naming and Environment Settings
+Project parameters are configured in your local `.env` file (which is ignored by git). Update `APP_NAME` and `APP_URL` there to alter system branding and paths.
+
+---
+
+## 13. Changing the Local Ports
+If port collisions occur, you can easily change the host ports in `.env`:
+- Change `APP_PORT` to map to a different host port (e.g. `APP_PORT=8080`).
+- Change `VITE_PORT` to map to a different frontend build port.
+Restart Sail (`./vendor/bin/sail down` then `./vendor/bin/sail up -d`) to apply the new port mappings.
+
+---
+
+## 14. Database Configuration
+Database connections run on the standard Laravel MySQL parameters:
+```env
+DB_CONNECTION=mysql
+DB_HOST=mysql
+DB_PORT=3306
+DB_DATABASE=your_database_name
+DB_USERNAME=sail
+DB_PASSWORD=password
+```
+
+---
+
+## 15. Creating or Updating an Administrator
+To create a new administrator or update an existing user's password securely without exposing credentials in tracked files, run:
+```bash
+./vendor/bin/sail artisan app:create-admin
+```
+The command will ask for the Name, Email, and Password securely. You can also specify option parameters:
+```bash
+./vendor/bin/sail artisan app:create-admin --name="Admin" --email="admin@example.test" --password="securepassword"
+```
+
+---
+
+## 16. Running Migrations and Seeders
+Run migrations:
+```bash
+./vendor/bin/sail artisan migrate
+```
+To run migrations and seed test database fixtures:
+```bash
+./vendor/bin/sail artisan migrate --seed
+```
+
+---
+
+## 17. Testing
+Execute PHPUnit tests using:
+```bash
+./vendor/bin/sail artisan test
+```
+
+---
+
+## 18. Code Formatting
+Check code style and formatting standards using Laravel Pint:
+```bash
+./vendor/bin/sail pint --test
+```
+To automatically fix style issues, run:
+```bash
+./vendor/bin/sail pint
+```
+
+---
+
+## 19. Building Production Assets
+To build the compiled, minified CSS and JS assets:
 ```bash
 ./vendor/bin/sail npm run build
 ```
 
 ---
 
-## Application Access & Credentials
-
-- **Web Application URL:** [http://localhost](http://localhost)
-- **Filament Administration URL:** [http://localhost/admin](http://localhost/admin)
-
-### Local Development Credentials
-> [!WARNING]
-> These credentials are for local development purposes only. Never use them in production environments.
-
-* **Email:** `admin@example.test`
-* **Password:** `password`
-
----
-
-## Development & Maintenance Commands
-
-### Run Code Quality Checks
-Verify code formatting standards using Laravel Pint:
-```bash
-./vendor/bin/sail pint
-```
-To run Pint in test mode (without modifying files):
-```bash
-./vendor/bin/sail pint --test
-```
-
-### Run Test Suite
-Execute the PHPUnit feature and unit tests:
-```bash
-./vendor/bin/sail artisan test
-```
-
-### Stop Containers
-Shut down the Sail environment:
+## 20. Stopping and Rebuilding Sail
+Stop local Docker containers:
 ```bash
 ./vendor/bin/sail down
 ```
-
-### Stop Containers & Destroy Volumes
-Stop the containers and completely wipe out the MySQL volume storage (useful for full resets):
+To stop the environment and destroy MySQL volume storage:
 ```bash
 ./vendor/bin/sail down -v
 ```
-
-### Rebuild Sail Containers
-If you make changes to container configurations or need to rebuild the environment from scratch:
+To rebuild your Sail image from runtime recipes:
 ```bash
 ./vendor/bin/sail build --no-cache
 ```
 
-### Complete Database Reset
-To completely drop all tables, re-run all migrations, and re-seed the administrator:
+---
+
+## 21. Resetting the Local Database
+To drop all tables and start migrations fresh:
 ```bash
-./vendor/bin/sail artisan migrate:fresh --seed
+./vendor/bin/sail artisan migrate:fresh
 ```
+
+---
+
+## 22. Updating Composer and npm Dependencies
+Maintainers should run package updates through Sail to ensure the local locks are generated correctly:
+```bash
+./vendor/bin/sail composer update
+./vendor/bin/sail npm update
+```
+
+---
+
+## 23. Maintaining the Starter Repository
+Refer to [docs/STARTER-MAINTENANCE.md](docs/STARTER-MAINTENANCE.md) for maintainer-specific guidance, update testing pipelines, and versioning rules.
+
+---
+
+## 24. Creating Future Projects from Updated Template Versions
+When this template updates on GitHub, you can pull improvements or modifications into your generated project by adding the template repository as a remote or pulling changes as a git subtree.
+
+---
+
+## 25. Security Notes
+- Never commit the local `.env` file to your repository.
+- Use secure passwords for production environments. The console command `app:create-admin` hashes passwords through bcrypt automatically.
+
+---
+
+## 26. Troubleshooting
+- **Docker Daemon not found:** Verify Docker Desktop is active.
+- **Port already in use:** Modify `APP_PORT` or `VITE_PORT` in your `.env` file to avoid collisions.
+- **Vite Manifest not found:** Make sure to run `./vendor/bin/sail npm run build` before executing tests or opening the page.
+
+---
+
+## 27. License
+This starter template is open-source software licensed under the [MIT license](LICENSE).

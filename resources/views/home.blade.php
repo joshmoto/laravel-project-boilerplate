@@ -11,7 +11,7 @@
                 {{ config('app.name') }}
             </h1>
             <p class="mt-4 text-base text-zinc-600 leading-relaxed">
-                Welcome to your clean, high-quality local development base. This application is a fully configured foundation featuring the latest stable web technology.
+                Welcome to your Laravel Starter Boilerplate. This clean, high-quality development base is ready for project-specific customization. You can modify this landing view and replace this layout as needed.
             </p>
             <div class="mt-8 flex flex-wrap gap-4">
                 <a href="/admin" class="inline-flex items-center justify-center rounded-lg bg-zinc-900 px-5 py-3 text-sm font-semibold text-white shadow-sm hover:bg-zinc-700 transition">

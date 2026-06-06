@@ -174,7 +174,7 @@ echo "Starting local containers via Sail..."
 echo "Waiting for database service container to be ready..."
 DB_READY=false
 for i in {1..30}; do
-    if ./vendor/bin/sail mysqladmin ping -h mysql -u sail -ppassword &>/dev/null; then
+    if ./vendor/bin/sail artisan db:show &>/dev/null; then
         echo "Database is ready!"
         DB_READY=true
         break

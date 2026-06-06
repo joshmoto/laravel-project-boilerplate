@@ -20,7 +20,7 @@ class AdminPanelTest extends TestCase
         $response = $this->get('/');
 
         $response->assertStatus(200);
-        $response->assertSee('Antigravity Test');
+        $response->assertSee(config('app.name'));
     }
 
     /**
@@ -38,7 +38,11 @@ class AdminPanelTest extends TestCase
      */
     public function test_seeded_administrator_can_authenticate(): void
     {
-        $this->seed();
+        $this->artisan('app:create-admin', [
+            '--name' => 'Local Administrator',
+            '--email' => 'admin@example.test',
+            '--password' => 'password',
+        ]);
 
         $this->assertTrue(auth()->attempt([
             'email' => 'admin@example.test',
