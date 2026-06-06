@@ -1,0 +1,256 @@
+#!/usr/bin/env bash
+
+set -Eeuo pipefail
+
+# Help option check
+if [[ "${1:-}" == "--help" || "${1:-}" == "-h" ]]; then
+    echo "Laravel Starter Setup Script"
+    echo ""
+    echo "This script automates the initialization and configuration of a new Laravel project from this template."
+    echo ""
+    echo "Usage:"
+    echo "  ./bin/setup"
+    echo ""
+    echo "The script performs the following steps:"
+    echo "  1. Validates prerequisites (Docker, project directory, etc.)"
+    echo "  2. Prompts for project-specific details (App Name, Slug, Ports, and Administrator credentials)"
+    echo "  3. Configures environment settings in your local .env file"
+    echo "  4. Installs Composer dependencies (using a Docker container if local Composer is missing)"
+    echo "  5. Launches the Sail local Docker environment"
+    echo "  6. Waits for database container availability"
+    echo "  7. Runs migrations and key generation"
+    echo "  8. Configures the local developer administrator account securely"
+    echo "  9. Installs JavaScript dependencies and compiles production assets"
+    echo "  10. Verifies installation via automated tests and Pint formatting checks"
+    echo "  11. Creates a local marker to prevent accidental rerun conflicts"
+    exit 0
+fi
+
+# 1. Validate Prerequisites
+if [[ ! -f "artisan" || ! -f "composer.json" ]]; then
+    echo "Error: This script must be run from the root of the project directory." >&2
+    exit 1
+fi
+
+if ! command -v docker &> /dev/null; then
+    echo "Error: Docker CLI is not installed. Please install Docker Desktop." >&2
+    exit 1
+fi
+
+if ! docker info &> /dev/null; then
+    echo "Error: The Docker daemon is not running. Please start Docker Desktop and try again." >&2
+    exit 1
+fi
+
+MARKER="storage/app/setup-complete"
+if [[ -f "$MARKER" ]]; then
+    echo "Warning: Setup has already been completed."
+    read -r -p "Do you want to re-run the setup process? (y/N): " CONFIRM_RE_RUN
+    if [[ ! "$CONFIRM_RE_RUN" =~ ^[Yy]$ ]]; then
+        echo "Setup aborted."
+        exit 0
+    fi
+fi
+
+# 2. guided questionnaire
+echo "========================================="
+echo "       LARAVEL STARTER PROJECT SETUP     "
+echo "========================================="
+echo ""
+
+read -r -p "Application Name [My Laravel Application]: " APP_NAME
+APP_NAME="${APP_NAME:-My Laravel Application}"
+
+# Slug helper: tr to lowercase, replace non-alphanumeric with hyphen, collapse hyphens, trim ends
+DEFAULT_SLUG=$(echo "$APP_NAME" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-zA-Z0-9]/-/g' | sed 's/-\{1,\}/-/g' | sed 's/^-//' | sed 's/-$//')
+read -r -p "Application Slug [$DEFAULT_SLUG]: " APP_SLUG
+APP_SLUG="${APP_SLUG:-$DEFAULT_SLUG}"
+
+# MySQL-safe DB name: replace hyphens and spaces with underscores
+DEFAULT_DB=$(echo "$APP_SLUG" | tr '-' '_' | tr ' ' '_')
+read -r -p "Database Name [$DEFAULT_DB]: " DB_DATABASE
+DB_DATABASE="${DB_DATABASE:-$DEFAULT_DB}"
+
+read -r -p "Local Application Port [80]: " APP_PORT
+APP_PORT="${APP_PORT:-80}"
+
+read -r -p "Local Vite Port [5173]: " VITE_PORT
+VITE_PORT="${VITE_PORT:-5173}"
+
+read -r -p "Administrator Name [Local Administrator]: " ADMIN_NAME
+ADMIN_NAME="${ADMIN_NAME:-Local Administrator}"
+
+read -r -p "Administrator Email [admin@example.test]: " ADMIN_EMAIL
+ADMIN_EMAIL="${ADMIN_EMAIL:-admin@example.test}"
+
+read -r -s -p "Administrator Password (leave blank for 'password'): " ADMIN_PASSWORD
+echo ""
+ADMIN_PASSWORD="${ADMIN_PASSWORD:-password}"
+
+if [[ "$ADMIN_PASSWORD" == "password" ]]; then
+    echo "⚠️  WARNING: You are retaining the default administrator password 'password'."
+fi
+
+echo ""
+echo "Review Configuration Settings:"
+echo "  - Application Name:    $APP_NAME"
+echo "  - Application Slug:    $APP_SLUG"
+echo "  - Database Name:       $DB_DATABASE"
+echo "  - Local URL Port:      $APP_PORT"
+echo "  - Vite Asset Port:     $VITE_PORT"
+echo "  - Admin User:          $ADMIN_NAME ($ADMIN_EMAIL)"
+echo ""
+
+read -r -p "Do you want to apply these configurations? (y/N): " PROCEED
+if [[ ! "$PROCEED" =~ ^[Yy]$ ]]; then
+    echo "Setup aborted."
+    exit 0
+fi
+
+# 3. Environment File Configuration
+ENV_FILE=".env"
+if [[ -f "$ENV_FILE" ]]; then
+    echo "An existing .env file was found."
+    read -r -p "Do you want to reuse this .env or replace it? (reuse/replace): " ENV_DECISION
+    if [[ "$ENV_DECISION" == "replace" ]]; then
+        TIMESTAMP=$(date +%Y%m%d%H%M%S)
+        echo "Backing up existing .env to .env.backup.$TIMESTAMP"
+        cp "$ENV_FILE" ".env.backup.$TIMESTAMP"
+        cp ".env.example" "$ENV_FILE"
+    fi
+else
+    cp ".env.example" "$ENV_FILE"
+fi
+
+# Helper to write environment variable config portably
+update_env() {
+    local key="$1"
+    local val="$2"
+    if grep -q "^$key=" "$ENV_FILE"; then
+        grep -v "^$key=" "$ENV_FILE" > "$ENV_FILE.tmp" && mv "$ENV_FILE.tmp" "$ENV_FILE"
+    fi
+    echo "$key=\"$val\"" >> "$ENV_FILE"
+}
+
+if [[ "$APP_PORT" == "80" ]]; then
+    APP_URL="http://localhost"
+else
+    APP_URL="http://localhost:$APP_PORT"
+fi
+
+update_env "APP_NAME" "$APP_NAME"
+update_env "APP_URL" "$APP_URL"
+update_env "APP_PORT" "$APP_PORT"
+update_env "VITE_PORT" "$VITE_PORT"
+update_env "DB_DATABASE" "$DB_DATABASE"
+update_env "COMPOSE_PROJECT_NAME" "$APP_SLUG"
+update_env "DB_HOST" "mysql"
+update_env "DB_PORT" "3306"
+update_env "DB_USERNAME" "sail"
+update_env "DB_PASSWORD" "password"
+
+# 4. Dependency Bootstrap Installation
+if [[ ! -d "vendor" || ! -f "vendor/bin/sail" ]]; then
+    echo "Installing Composer dependencies..."
+    if command -v composer &> /dev/null; then
+        echo "Found local Composer. Running installation..."
+        composer install --no-interaction --prefer-dist
+    else
+        echo "Local Composer missing. Bootstrapping dependencies via Sail container..."
+        docker run --rm \
+            -u "$(id -u):$(id -g)" \
+            -v "$(pwd):/var/www/html" \
+            -w /var/www/html \
+            laravelsail/php84-composer:latest \
+            composer install --ignore-platform-reqs --no-interaction --prefer-dist
+    fi
+fi
+
+# 5. Launch local environment
+echo "Starting local containers via Sail..."
+./vendor/bin/sail up -d
+
+# 6. Database Healthcheck wait
+echo "Waiting for database service container to be ready..."
+DB_READY=false
+for i in {1..30}; do
+    if ./vendor/bin/sail mysqladmin ping -h mysql -u sail -ppassword &>/dev/null; then
+        echo "Database is ready!"
+        DB_READY=true
+        break
+    fi
+    echo "Database starting, waiting... ($i/30)"
+    sleep 2
+done
+
+if [ "$DB_READY" = false ]; then
+    echo "Error: Database container failed to become ready in time." >&2
+    exit 1
+fi
+
+# 7. Laravel Setup
+# Generate key if not set or empty
+if grep -q "^APP_KEY=\"\"" "$ENV_FILE" || grep -q "^APP_KEY=$" "$ENV_FILE" || ! grep -q "^APP_KEY=" "$ENV_FILE"; then
+    echo "Generating application key..."
+    ./vendor/bin/sail artisan key:generate
+fi
+
+echo "Running migrations..."
+./vendor/bin/sail artisan migrate --force
+
+echo "Creating initial administrator user..."
+./vendor/bin/sail artisan app:create-admin --name="$ADMIN_NAME" --email="$ADMIN_EMAIL" --password="$ADMIN_PASSWORD"
+
+echo "Creating public storage symlink..."
+./vendor/bin/sail artisan storage:link || true
+
+echo "Clearing application cache..."
+./vendor/bin/sail artisan optimize:clear
+
+# 8. Frontend Asset Setup
+echo "Installing JS dependencies..."
+./vendor/bin/sail npm ci
+
+echo "Compiling production assets..."
+./vendor/bin/sail npm run build
+
+# 9. Verification
+echo "Running automated PHPUnit feature tests..."
+if ./vendor/bin/sail artisan test; then
+    echo "✅ Feature tests passed!"
+else
+    echo "❌ Feature tests failed. Check logs above."
+fi
+
+echo "Running Laravel Pint checks..."
+if ./vendor/bin/sail pint --test; then
+    echo "✅ Pint formatting checks passed!"
+else
+    echo "❌ Pint style warnings found. Run './vendor/bin/sail pint' to fix them."
+fi
+
+# 10. Mark complete
+mkdir -p storage/app
+echo "Setup complete. Completed on $(date)" > "$MARKER"
+
+# 11. Completion Report
+echo ""
+echo "========================================="
+echo "       SETUP COMPLETED SUCCESSFULLY!     "
+echo "========================================="
+echo ""
+echo "  - Project Name:        $APP_NAME"
+echo "  - Local URL:           $APP_URL"
+echo "  - Filament Admin:      $APP_URL/admin"
+echo "  - Admin Email:         $ADMIN_EMAIL"
+echo "  - Database Name:       $DB_DATABASE"
+echo "  - Application Port:    $APP_PORT"
+echo "  - Vite Dev Port:       $VITE_PORT"
+echo ""
+echo "Development Commands:"
+echo "  - Start Sail environment:  ./vendor/bin/sail up -d"
+echo "  - Stop Sail environment:   ./vendor/bin/sail down"
+echo "  - Start Vite Dev Server:   ./vendor/bin/sail npm run dev"
+echo "  - Run PHP Tests:           ./vendor/bin/sail artisan test"
+echo "  - Re-run Seeding command:  ./vendor/bin/sail artisan app:create-admin"
+echo ""
