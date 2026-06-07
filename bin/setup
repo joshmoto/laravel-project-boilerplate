@@ -52,31 +52,154 @@ if [[ -f "$MARKER" ]]; then
     fi
 fi
 
+# Helper functions for questionnaire and ports
+get_env_val() {
+    local key="$1"
+    local default_val="$2"
+    if [[ -f ".env" ]]; then
+        local line
+        line=$(grep "^$key=" ".env" | head -n 1) || true
+        if [[ -n "$line" ]]; then
+            local val
+            val="${line#*=}"
+            val="${val#\"}"
+            val="${val%\"}"
+            val="${val#\'}"
+            val="${val%\'}"
+            echo "$val"
+            return
+        fi
+    fi
+    echo "$default_val"
+}
+
+is_valid_port() {
+    local port="$1"
+    if [[ "$port" =~ ^[0-9]+$ ]] && [ "$port" -ge 1 ] && [ "$port" -le 65535 ]; then
+        return 0
+    else
+        return 1
+    fi
+}
+
+is_port_occupied_by_our_project() {
+    local port="$1"
+    if [[ ! -f "compose.yaml" ]]; then
+        return 1
+    fi
+    # Check if this port is mapped by our project's running containers
+    if docker compose ps --format json 2>/dev/null | grep -E "\"PublishedPort\":\s*$port\b" &>/dev/null; then
+        return 0
+    fi
+    return 1
+}
+
+is_port_conflict() {
+    local port="$1"
+    # If the port is not occupied on the host at all, it's not a conflict
+    if ! nc -z 127.0.0.1 "$port" &>/dev/null; then
+        return 1
+    fi
+    # If it is occupied, check if it's occupied by us
+    if is_port_occupied_by_our_project "$port"; then
+        return 1
+    fi
+    # Occupied by something else, so it IS a conflict
+    return 0
+}
+
+find_next_free_port() {
+    local start_port="$1"
+    local port="$start_port"
+    while is_port_conflict "$port"; do
+        port=$((port + 1))
+    done
+    echo "$port"
+}
+
+prompt_for_port() {
+    local port_var_name="$1"
+    local port_display_name="$2"
+    local default_port="$3"
+    local port_val=""
+
+    if is_port_conflict "$default_port"; then
+        local suggested_default
+        suggested_default=$(find_next_free_port "$default_port")
+        echo "⚠️  Note: Default port $default_port for $port_display_name is occupied on the host by another service."
+        default_port="$suggested_default"
+    fi
+
+    while true; do
+        read -r -p "$port_display_name [$default_port]: " input_port
+        port_val="${input_port:-$default_port}"
+
+        if ! is_valid_port "$port_val"; then
+            echo "❌ Error: '$port_val' is not a valid TCP port (1-65535). Please enter a valid number."
+            continue
+        fi
+
+        if is_port_conflict "$port_val"; then
+            local suggested_port
+            suggested_port=$(find_next_free_port "$port_val")
+            echo "⚠️  Warning: Port $port_val is currently occupied on the host by another service."
+            read -r -p "Suggesting next available port: $suggested_port. Use this? (Y/n) or enter a different port: " port_choice
+            if [[ -z "$port_choice" || "$port_choice" =~ ^[Yy]$ ]]; then
+                port_val="$suggested_port"
+                break
+            elif is_valid_port "$port_choice"; then
+                port_val="$port_choice"
+                if ! is_port_conflict "$port_val"; then
+                    break
+                fi
+            else
+                default_port="$port_choice"
+            fi
+        else
+            break
+        fi
+    done
+
+    eval "$port_var_name=\$port_val"
+}
+
 # 2. guided questionnaire
 echo "========================================="
 echo "       LARAVEL STARTER PROJECT SETUP     "
 echo "========================================="
 echo ""
 
-read -r -p "Application Name [My Laravel Application]: " APP_NAME
-APP_NAME="${APP_NAME:-My Laravel Application}"
+# Retrieve default values from existing .env if present
+DEFAULT_APP_NAME=$(get_env_val "APP_NAME" "My Laravel Application")
+read -r -p "Application Name [$DEFAULT_APP_NAME]: " APP_NAME
+APP_NAME="${APP_NAME:-$DEFAULT_APP_NAME}"
 
 # Slug helper: tr to lowercase, replace non-alphanumeric with hyphen, collapse hyphens, trim ends
-DEFAULT_SLUG=$(echo "$APP_NAME" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-zA-Z0-9]/-/g' | sed 's/-\{1,\}/-/g' | sed 's/^-//' | sed 's/-$//')
+DEFAULT_SLUG=$(get_env_val "COMPOSE_PROJECT_NAME" "")
+if [[ -z "$DEFAULT_SLUG" ]]; then
+    DEFAULT_SLUG=$(echo "$APP_NAME" | tr '[:upper:]' '[:lower:]' | sed 's/[^a-zA-Z0-9]/-/g' | sed 's/-\{1,\}/-/g' | sed 's/^-//' | sed 's/-$//')
+fi
 read -r -p "Application Slug [$DEFAULT_SLUG]: " APP_SLUG
 APP_SLUG="${APP_SLUG:-$DEFAULT_SLUG}"
 
-# MySQL-safe DB name: replace hyphens and spaces with underscores
-DEFAULT_DB=$(echo "$APP_SLUG" | tr '-' '_' | tr ' ' '_')
+DEFAULT_DB=$(get_env_val "DB_DATABASE" "")
+if [[ -z "$DEFAULT_DB" ]]; then
+    DEFAULT_DB=$(echo "$APP_SLUG" | tr '-' '_' | tr ' ' '_')
+fi
 read -r -p "Database Name [$DEFAULT_DB]: " DB_DATABASE
 DB_DATABASE="${DB_DATABASE:-$DEFAULT_DB}"
 
-read -r -p "Local Application Port [80]: " APP_PORT
-APP_PORT="${APP_PORT:-80}"
+# Prompt for ports with check logic
+DEFAULT_FORWARD_DB_PORT=$(get_env_val "FORWARD_DB_PORT" "3306")
+prompt_for_port "FORWARD_DB_PORT" "MySQL Host Port" "$DEFAULT_FORWARD_DB_PORT"
 
-read -r -p "Local Vite Port [5173]: " VITE_PORT
-VITE_PORT="${VITE_PORT:-5173}"
+DEFAULT_APP_PORT=$(get_env_val "APP_PORT" "80")
+prompt_for_port "APP_PORT" "Local Application Port" "$DEFAULT_APP_PORT"
 
+DEFAULT_VITE_PORT=$(get_env_val "VITE_PORT" "5173")
+prompt_for_port "VITE_PORT" "Local Vite Port" "$DEFAULT_VITE_PORT"
+
+# Administrator details
 read -r -p "Administrator Name [Local Administrator]: " ADMIN_NAME
 ADMIN_NAME="${ADMIN_NAME:-Local Administrator}"
 
@@ -96,6 +219,7 @@ echo "Review Configuration Settings:"
 echo "  - Application Name:    $APP_NAME"
 echo "  - Application Slug:    $APP_SLUG"
 echo "  - Database Name:       $DB_DATABASE"
+echo "  - MySQL Host Port:     $FORWARD_DB_PORT"
 echo "  - Local URL Port:      $APP_PORT"
 echo "  - Vite Asset Port:     $VITE_PORT"
 echo "  - Admin User:          $ADMIN_NAME ($ADMIN_EMAIL)"
@@ -112,10 +236,10 @@ ENV_FILE=".env"
 if [[ -f "$ENV_FILE" ]]; then
     echo "An existing .env file was found."
     read -r -p "Do you want to reuse this .env or replace it? (reuse/replace): " ENV_DECISION
+    TIMESTAMP=$(date +%Y%m%d%H%M%S)
+    echo "Backing up existing .env to .env.backup.$TIMESTAMP"
+    cp "$ENV_FILE" ".env.backup.$TIMESTAMP"
     if [[ "$ENV_DECISION" == "replace" ]]; then
-        TIMESTAMP=$(date +%Y%m%d%H%M%S)
-        echo "Backing up existing .env to .env.backup.$TIMESTAMP"
-        cp "$ENV_FILE" ".env.backup.$TIMESTAMP"
         cp ".env.example" "$ENV_FILE"
     fi
 else
@@ -142,12 +266,17 @@ update_env "APP_NAME" "$APP_NAME"
 update_env "APP_URL" "$APP_URL"
 update_env "APP_PORT" "$APP_PORT"
 update_env "VITE_PORT" "$VITE_PORT"
+update_env "FORWARD_DB_PORT" "$FORWARD_DB_PORT"
 update_env "DB_DATABASE" "$DB_DATABASE"
 update_env "COMPOSE_PROJECT_NAME" "$APP_SLUG"
 update_env "DB_HOST" "mysql"
 update_env "DB_PORT" "3306"
 update_env "DB_USERNAME" "sail"
 update_env "DB_PASSWORD" "password"
+update_env "MAIL_FROM_NAME" "$APP_NAME"
+update_env "VITE_APP_NAME" "$APP_NAME"
+update_env "WWWUSER" "${WWWUSER:-$(id -u)}"
+update_env "WWWGROUP" "${WWWGROUP:-$(id -g)}"
 
 # 4. Dependency Bootstrap Installation
 if [[ ! -d "vendor" || ! -f "vendor/bin/sail" ]]; then
@@ -166,9 +295,21 @@ if [[ ! -d "vendor" || ! -f "vendor/bin/sail" ]]; then
     fi
 fi
 
+# Ensure correct permissions for Sail script
+chmod +x vendor/bin/sail
+
 # 5. Launch local environment
 echo "Starting local containers via Sail..."
-./vendor/bin/sail up -d
+# Set WWWUSER and WWWGROUP dynamically during Sail startup to avoid compose config warnings
+export WWWUSER="${WWWUSER:-$(id -u)}"
+export WWWGROUP="${WWWGROUP:-$(id -g)}"
+
+if ! ./vendor/bin/sail up -d; then
+    echo "❌ Failed to start Docker containers via Sail." >&2
+    echo "Preserving project state." >&2
+    echo "You can rerun this step manually with: ./vendor/bin/sail up -d" >&2
+    exit 1
+fi
 
 # 6. Database Healthcheck wait
 echo "Waiting for database service container to be ready..."
@@ -184,7 +325,9 @@ for i in {1..30}; do
 done
 
 if [ "$DB_READY" = false ]; then
-    echo "Error: Database container failed to become ready in time." >&2
+    echo "❌ Error: Database container failed to become ready in time." >&2
+    echo "Preserving project state." >&2
+    echo "You can check container logs with: docker compose logs mysql" >&2
     exit 1
 fi
 
@@ -192,41 +335,81 @@ fi
 # Generate key if not set or empty
 if grep -q "^APP_KEY=\"\"" "$ENV_FILE" || grep -q "^APP_KEY=$" "$ENV_FILE" || ! grep -q "^APP_KEY=" "$ENV_FILE"; then
     echo "Generating application key..."
-    ./vendor/bin/sail artisan key:generate
+    if ! ./vendor/bin/sail artisan key:generate; then
+        echo "❌ Failed to generate application key." >&2
+        echo "Preserving project state." >&2
+        echo "You can rerun this step manually with: ./vendor/bin/sail artisan key:generate" >&2
+        exit 1
+    fi
 fi
 
 echo "Running migrations..."
-./vendor/bin/sail artisan migrate --force
+if ! ./vendor/bin/sail artisan migrate --force; then
+    echo "❌ Running migrations failed." >&2
+    echo "Preserving project state." >&2
+    echo "You can rerun this step manually with: ./vendor/bin/sail artisan migrate --force" >&2
+    exit 1
+fi
 
 echo "Creating initial administrator user..."
-./vendor/bin/sail artisan app:create-admin --name="$ADMIN_NAME" --email="$ADMIN_EMAIL" --password="$ADMIN_PASSWORD"
+if ! ./vendor/bin/sail artisan app:create-admin --name="$ADMIN_NAME" --email="$ADMIN_EMAIL" --password="$ADMIN_PASSWORD"; then
+    echo "❌ Failed to create initial administrator." >&2
+    echo "Preserving project state." >&2
+    echo "You can rerun this step manually with: ./vendor/bin/sail artisan app:create-admin" >&2
+    exit 1
+fi
 
 echo "Creating public storage symlink..."
-./vendor/bin/sail artisan storage:link || true
+# Recreate if exists using --force, and do not fail setup if it returns non-zero (but notify)
+./vendor/bin/sail artisan storage:link --force || echo "⚠️  Could not create storage link automatically."
 
 echo "Clearing application cache..."
 ./vendor/bin/sail artisan optimize:clear
 
 # 8. Frontend Asset Setup
-echo "Installing JS dependencies..."
-./vendor/bin/sail npm ci
+if [[ -f package-lock.json ]]; then
+    echo "Installing JS dependencies using npm ci..."
+    if ! ./vendor/bin/sail npm ci; then
+        echo "❌ JavaScript dependency installation (npm ci) failed." >&2
+        echo "Preserving project state." >&2
+        echo "You can rerun this step manually with: ./vendor/bin/sail npm ci" >&2
+        exit 1
+    fi
+else
+    echo "package-lock.json not found; running npm install instead..."
+    if ! ./vendor/bin/sail npm install; then
+        echo "❌ JavaScript dependency installation (npm install) failed." >&2
+        echo "Preserving project state." >&2
+        echo "You can rerun this step manually with: ./vendor/bin/sail npm install" >&2
+        exit 1
+    fi
+    echo "⚠️  A new package-lock.json was generated. Please commit it to the canonical starter repository."
+fi
 
 echo "Compiling production assets..."
-./vendor/bin/sail npm run build
+if ! ./vendor/bin/sail npm run build; then
+    echo "❌ Compiling production assets (npm run build) failed." >&2
+    echo "Preserving project state." >&2
+    echo "You can rerun this step manually with: ./vendor/bin/sail npm run build" >&2
+    exit 1
+fi
 
 # 9. Verification
-echo "Running automated PHPUnit feature tests..."
-if ./vendor/bin/sail artisan test; then
-    echo "✅ Feature tests passed!"
-else
-    echo "❌ Feature tests failed. Check logs above."
+echo "Running automated feature tests..."
+if ! ./vendor/bin/sail artisan test; then
+    echo "❌ Automated feature tests (artisan test) failed." >&2
+    echo "Preserving project state." >&2
+    echo "You can rerun this step manually with: ./vendor/bin/sail artisan test" >&2
+    exit 1
 fi
 
 echo "Running Laravel Pint checks..."
-if ./vendor/bin/sail pint --test; then
-    echo "✅ Pint formatting checks passed!"
-else
-    echo "❌ Pint style warnings found. Run './vendor/bin/sail pint' to fix them."
+if ! ./vendor/bin/sail pint --test; then
+    echo "❌ Laravel Pint style checks failed." >&2
+    echo "Preserving project state." >&2
+    echo "You can rerun this step manually with: ./vendor/bin/sail pint --test" >&2
+    echo "Alternatively, auto-fix formatting by running: ./vendor/bin/sail pint" >&2
+    exit 1
 fi
 
 # 10. Mark complete
@@ -236,21 +419,18 @@ echo "Setup complete. Completed on $(date)" > "$MARKER"
 # 11. Completion Report
 echo ""
 echo "========================================="
-echo "       SETUP COMPLETED SUCCESSFULLY!     "
+echo "Setup completed successfully"
 echo "========================================="
 echo ""
-echo "  - Project Name:        $APP_NAME"
-echo "  - Local URL:           $APP_URL"
-echo "  - Filament Admin:      $APP_URL/admin"
-echo "  - Admin Email:         $ADMIN_EMAIL"
+echo "  - Application Name:    $APP_NAME"
 echo "  - Database Name:       $DB_DATABASE"
+echo "  - Frontend URL:        $APP_URL"
+echo "  - Admin URL:           $APP_URL/admin"
+echo "  - Administrator Email: $ADMIN_EMAIL"
 echo "  - Application Port:    $APP_PORT"
-echo "  - Vite Dev Port:       $VITE_PORT"
+echo "  - Vite Port:           $VITE_PORT"
 echo ""
 echo "Development Commands:"
-echo "  - Start Sail environment:  ./vendor/bin/sail up -d"
-echo "  - Stop Sail environment:   ./vendor/bin/sail down"
-echo "  - Start Vite Dev Server:   ./vendor/bin/sail npm run dev"
-echo "  - Run PHP Tests:           ./vendor/bin/sail artisan test"
-echo "  - Re-run Seeding command:  ./vendor/bin/sail artisan app:create-admin"
+echo "  - Start Vite development mode:  ./vendor/bin/sail npm run dev"
+echo "  - Stop Sail:                   ./vendor/bin/sail down"
 echo ""

@@ -28,3 +28,6 @@ Thumbs.db
 
 # Project setup completion marker
 /storage/app/setup-complete
+
+# Do not ignore package-lock.json
+!package-lock.json

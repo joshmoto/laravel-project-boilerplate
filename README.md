@@ -55,7 +55,21 @@ Initialize your project environment by running the guided setup command from you
 ```bash
 ./bin/setup
 ```
-This script handles prerequisite validation, project port configuration, Composer dependency bootstrapping, database booting, migrations, initial admin seeding, and asset compilation.
+This script performs the complete, end-to-end installation including:
+* **PHP dependency installation** via Composer
+* **Docker containers startup** via Sail
+* **Database configuration & health checks** (waiting until MySQL is ready)
+* **Application key generation**
+* **Database migrations** execution
+* **Administrator creation** (seeding local admin account securely)
+* **Storage symbolic link handling**
+* **Application cache clearing**
+* **NPM dependency installation** (using lockfile `npm ci` or falling back to `npm install`)
+* **Vite production asset compilation**
+* **Automated PHPUnit tests** validation
+* **Code style validation** using Laravel Pint
+
+After setup completes, your application is fully built, tested, and ready to use without requiring any manual follow-up setup commands.
 
 ---
 
@@ -231,8 +245,8 @@ When this template updates on GitHub, you can pull improvements or modifications
 
 ## 26. Troubleshooting
 - **Docker Daemon not found:** Verify Docker Desktop is active.
-- **Port already in use:** Modify `APP_PORT` or `VITE_PORT` in your `.env` file to avoid collisions.
-- **Vite Manifest not found:** Make sure to run `./vendor/bin/sail npm run build` before executing tests or opening the page.
+- **Port already in use:** Modify `FORWARD_DB_PORT`, `APP_PORT`, or `VITE_PORT` in your `.env` file to avoid collisions.
+- **Vite Manifest not found:** While `./bin/setup` builds production assets automatically, you should run `./vendor/bin/sail npm run dev` during active local development to start the Vite HMR server.
 
 ---
 
